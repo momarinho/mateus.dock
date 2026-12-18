@@ -196,7 +196,9 @@ Item {
 
   function cycleBackground() {
     var next = DockModel.nextBackground(root.background)
-    root.setDockOption("background", next)
+    var nextPending = Object.assign({}, root._pendingDockOptions || ({}))
+    nextPending.background = next
+    root._pendingDockOptions = nextPending
     Util.execDetached("omarchy-dock background " + next)
   }
 
@@ -562,6 +564,7 @@ Item {
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
     function apps(): void { appGrid.toggle() }
+    function cycleBackground(): void { root.cycleBackground() }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and
