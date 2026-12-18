@@ -1014,16 +1014,18 @@ PanelWindow {
 
     // Multi-window running indicator (up to 4 dots, GNOME/KDE style).
     Grid {
+      readonly property int edgeInset: window.extend ? 0 : shelf.inset
+
       visible: appSlot.windowCount > 0 && !appSlot.lifted
       z: 2
       columns: window.vertical ? 1 : Math.min(4, appSlot.windowCount)
       rows: window.vertical ? Math.min(4, appSlot.windowCount) : 1
       spacing: Math.max(2, Math.round(Style.spacing.xxs * 0.75))
-      x: window.position === "left" ? Math.max(1, Math.round(window.gap * 0.5))
-        : window.position === "right" ? appSlot.width - width - Math.max(1, Math.round(window.gap * 0.5))
+      x: window.position === "left" ? window.leftInset + Math.round((edgeInset + window.iconInset - width) / 2)
+        : window.position === "right" ? window.leftInset + Math.round((window.iconInset + window.iconSize + window.slotSize - edgeInset - width) / 2)
         : Math.round((appSlot.width - width) / 2)
-      y: window.position === "top" ? Math.max(1, Math.round(window.gap * 0.5))
-        : window.position === "bottom" ? appSlot.height - height - Math.max(1, Math.round(window.gap * 0.5))
+      y: window.position === "top" ? window.topInset + Math.round((edgeInset + window.iconInset - height) / 2)
+        : window.position === "bottom" ? window.topInset + Math.round((window.iconInset + window.iconSize + window.slotSize - edgeInset - height) / 2)
         : Math.round((appSlot.height - height) / 2)
       transform: Translate {
         x: window.vertical ? 0 : appSlot.displayedShift
