@@ -81,6 +81,7 @@ Item {
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
   readonly property bool extend: dockConfig.extend === true
+  readonly property bool windowPreviews: dockConfig.windowPreviews !== false
   readonly property string align: DockModel.normalizeAlign(dockConfig.align)
   readonly property string iconSize: DockModel.normalizeIconSize(dockConfig.iconSize)
   // Auto unless set to glassy or none, or turned on or off as the
@@ -372,6 +373,11 @@ Item {
     }
     Hyprland.dispatch("hl.dsp.focus({ " + target + " })")
     Hyprland.dispatch("hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })")
+  }
+
+  function closeWindow(window) {
+    if (!window || !window.toplevel) return
+    window.toplevel.close()
   }
 
   function quit(item) {

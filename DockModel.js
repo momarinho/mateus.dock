@@ -76,7 +76,11 @@ var CUSTOM_STRINGS = {
     iconSmall: "Small",
     iconMedium: "Medium",
     iconLarge: "Large",
-    untitledWindow: "Window"
+    untitledWindow: "Window",
+    windowPreviews: "Window previews",
+    closeWindow: "Close",
+    minimizedLabel: "Minimized",
+    noPreviewLabel: "No preview"
   },
   "pt-BR": {
     extendToEdges: "Estender até as bordas",
@@ -90,7 +94,11 @@ var CUSTOM_STRINGS = {
     iconSmall: "Pequeno",
     iconMedium: "Médio",
     iconLarge: "Grande",
-    untitledWindow: "Janela"
+    untitledWindow: "Janela",
+    windowPreviews: "Prévia de janelas",
+    closeWindow: "Fechar",
+    minimizedLabel: "Minimizada",
+    noPreviewLabel: "Sem prévia"
   },
   pt: {
     extendToEdges: "Estender até às bordas",
@@ -104,7 +112,11 @@ var CUSTOM_STRINGS = {
     iconSmall: "Pequeno",
     iconMedium: "Médio",
     iconLarge: "Grande",
-    untitledWindow: "Janela"
+    untitledWindow: "Janela",
+    windowPreviews: "Prévia de janelas",
+    closeWindow: "Fechar",
+    minimizedLabel: "Minimizada",
+    noPreviewLabel: "Sem prévia"
   }
 }
 

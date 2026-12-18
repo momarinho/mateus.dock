@@ -109,23 +109,26 @@ hyprctl monitors -j | jq -r '.[] | "\(.name) \(.activeWorkspace.id)"' | while re
   echo "  $mon (ws $ws): $(omarchy-hyprland-workspace-layout-current "$ws")"
 done
 
-wait_step "1/6 Duplo clique no fundo da dock" \
+wait_step "1/7 Duplo clique no fundo da dock" \
   "Dê DUPLO CLIQUE esquerdo na área vazia da barra estendida da dock e confirme que o fundo alterna (glassy → none → auto → glassy)."
 
-wait_step "2/6 Indicadores de múltiplas janelas" \
+wait_step "2/7 Indicadores de múltiplas janelas" \
   "Observe os pontos abaixo de um app com 2+ janelas abertas (ex.: Chrome). Foque uma janela para ver o destaque em cor de accent."
 
-wait_step "3/6 Scroll para alternar janelas" \
+wait_step "3/7 Scroll para alternar janelas" \
   "Passe o mouse sobre o ícone de um app com 2+ janelas e role a rodinha do mouse para alternar entre elas."
 
-wait_step "4/6 Lista de janelas no botão direito" \
+wait_step "4/7 Lista de janelas no botão direito" \
   "Clique com o botão direito em um app com 2+ janelas e teste clicar no título de uma janela para trazê-la à frente."
 
-wait_step "5/6 Menu Layout por monitor" \
+wait_step "5/7 Menu Layout por monitor" \
   "Use Super+L em uma tela, depois clique com o botão direito na dock de CADA tela → Layout e confirme que mostram o modo real de cada workspace."
 
-wait_step "6/6 Modo Desviar da janela ativa" \
+wait_step "6/7 Modo Desviar da janela ativa" \
   "No menu da dock → Visibilidade → 'Dodge active window' / 'Desviar da janela ativa', arraste a janela focada sobre a dock e depois afaste."
+
+wait_step "7/7 Prévia de janelas estilo KDE" \
+  "Passe o mouse sobre um app aberto (ex.: Chrome) e aguarde ~0,3s. Confira miniatura, título, clique para focar, clique no × (ou botão do meio) para fechar, e o toggle 'Window previews' / 'Prévia de janelas' no menu da dock."
 
 notify "Roteiro concluído! Salvando vídeo..."
 echo ""

@@ -26,6 +26,7 @@ PanelWindow {
   readonly property string position: dock ? dock.position : "bottom"
   readonly property bool vertical: dock ? dock.vertical : false
   readonly property bool extend: !!dock && dock.extend
+  readonly property bool windowPreviews: !dock || dock.windowPreviews
   readonly property string align: dock ? dock.align : "center"
   readonly property var monitor: Hyprland.monitorFor(screen)
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
@@ -118,7 +119,10 @@ PanelWindow {
   readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied) || ((dock.visibility === "dodge" || dock.visibility === "dodge-active") && overlapped))
   property bool revealed: false
   readonly property bool menuOpen: menuItem !== null || settingsMenu
-  readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
+  property var previewItem: null
+  property Item previewSlot: null
+  readonly property bool previewOpen: previewPopup.visible
+  readonly property bool tucked: autohide && !(revealed || menuOpen || previewOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
@@ -131,9 +135,11 @@ PanelWindow {
   readonly property int topInset: position === "top" ? gap : 0
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
-  // Room inward of the dock for its menus: the tallest, the apps button's,
-  // has seven rows.
-  readonly property int popupRoom: Style.spacing.popupRowHeight * 7 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
+  // Room inward of the dock for its menus and KDE-style window previews.
+  readonly property int popupRoom: Math.max(
+    Style.spacing.popupRowHeight * 8 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2,
+    window.windowPreviews ? Math.round(Style.space(window.vertical ? 236 : 184)) + gap * 2 : 0
+  )
   // A submenu opens beside the menu, which a vertical dock needs the width for.
   // It is as wide as the widest choice any of the submenus holds, so none is
   // clipped by the window, and the window does not resize as one opens.
@@ -281,12 +287,14 @@ PanelWindow {
   onShownChanged: {
     if (shown) return
     closeMenu()
+    closePreview()
     endMove()
     window.revealed = false
   }
   Component.onCompleted: if (dock) dock.readMode(workspaceId)
 
   function openMenu(item, slot) {
+    window.closePreview()
     window.settingsMenu = false
     window.menuItem = item
     window.menuSlot = slot
@@ -297,11 +305,46 @@ PanelWindow {
   }
 
   function openSettingsMenu(slot) {
+    window.closePreview()
     if (window.dock) window.dock.readMode(window.workspaceId, true)
     window.menuItem = null
     window.openSubmenu = ""
     window.settingsMenu = true
     window.menuSlot = slot
+  }
+
+  property var pendingPreviewItem: null
+  property Item pendingPreviewSlot: null
+
+  function requestPreview(item, slot) {
+    if (!window.windowPreviews || !item || !item.windows || item.windows.length === 0 || window.menuOpen || window.dragging || window.movingDock) {
+      window.closePreview()
+      return
+    }
+    previewHideTimer.stop()
+    if (previewPopup.visible) {
+      previewShowTimer.stop()
+      window.previewItem = item
+      window.previewSlot = slot
+      return
+    }
+    window.pendingPreviewItem = item
+    window.pendingPreviewSlot = slot
+    previewShowTimer.restart()
+  }
+
+  function scheduleHidePreview() {
+    previewShowTimer.stop()
+    previewHideTimer.restart()
+  }
+
+  function closePreview() {
+    previewShowTimer.stop()
+    previewHideTimer.stop()
+    window.pendingPreviewItem = null
+    window.pendingPreviewSlot = null
+    window.previewItem = null
+    window.previewSlot = null
   }
 
   // The layout picked here goes to the workspace the dock is on and becomes
@@ -404,6 +447,7 @@ PanelWindow {
     Region { item: window.shown && window.autohide ? edgeTrigger : null }
     Region { item: menu.visible ? menu : null }
     Region { item: submenu.visible ? submenu : null }
+    Region { item: previewPopup.visible ? previewPopup : null }
   }
 
   onAutohideChanged: window.revealed = false
@@ -413,7 +457,28 @@ PanelWindow {
     // Long enough to cross a gap between the edge and the icons, no longer.
     interval: 150
     onTriggered: {
-      if (!bodyHover.hovered && !edgeHover.hovered && !extendMouse.containsMouse && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+      if (!bodyHover.hovered && !edgeHover.hovered && !extendMouse.containsMouse && !window.menuOpen && !window.previewOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+    }
+  }
+
+  Timer {
+    id: previewShowTimer
+    interval: 320
+    onTriggered: {
+      if (window.menuOpen || window.dragging || window.movingDock || !window.pendingPreviewItem) return
+      window.previewItem = window.pendingPreviewItem
+      window.previewSlot = window.pendingPreviewSlot
+    }
+  }
+
+  Timer {
+    id: previewHideTimer
+    interval: 180
+    onTriggered: {
+      if (!previewPopup.hovered) {
+        window.previewItem = null
+        window.previewSlot = null
+      }
     }
   }
 
@@ -818,6 +883,14 @@ PanelWindow {
     property real pulse: 1
     property double lastWheelAt: 0
 
+    onHoveredChanged: {
+      if (hovered && appSlot.windowCount > 0 && window.windowPreviews) {
+        window.requestPreview(appSlot.modelData, appSlot)
+      } else if (!hovered && (window.previewSlot === appSlot || window.pendingPreviewSlot === appSlot)) {
+        window.scheduleHidePreview()
+      }
+    }
+
     // Slots between where the dragged app was and where it would land step
     // aside to make room; the dragged one follows the pointer.
     readonly property real shift: window.insertIndex >= 0 ? (index >= window.insertIndex ? 1 : -1) * window.slotSize / 2
@@ -858,6 +931,7 @@ PanelWindow {
       if (!window.dragging) {
         if (Math.abs(delta) < Style.space(6)) return
         window.closeMenu()
+        window.closePreview()
         // The landing slot first: with the dragged slot set and no landing
         // slot yet, every slot before it would count as in between and step
         // aside for a moment.
@@ -892,6 +966,7 @@ PanelWindow {
         return
       }
       window.closeMenu()
+      window.closePreview()
       if (event.button === Qt.MiddleButton) window.dock.launch(appSlot.modelData)
       else window.dock.activate(appSlot.modelData)
     }
@@ -1143,6 +1218,18 @@ PanelWindow {
         onTriggered: window.openSubmenu = "iconSize"
       }
 
+      PopupMenuRow {
+        id: windowPreviewsRow
+        visible: window.settingsMenu
+        text: window.tr("windowPreviews")
+        checked: window.windowPreviews
+        onHoveredChanged: if (hovered) window.openSubmenu = ""
+        onTriggered: {
+          if (window.dock) window.dock.setDockOption("windowPreviews", !window.windowPreviews)
+          window.closeMenu()
+        }
+      }
+
       Repeater {
         model: menu.hasEntry && menu.item && menu.item.windows.length > 1 ? menu.item.windows : []
 
@@ -1338,5 +1425,31 @@ PanelWindow {
         }
       }
     }
+  }
+
+  WindowPreview {
+    id: previewPopup
+    dock: window.dock
+    item: window.previewItem
+    anchorSlot: window.previewSlot
+    position: window.position
+    vertical: window.vertical
+    shown: window.contentShown && window.windowPreviews && !window.menuOpen && !window.dragging && !window.movingDock
+    edgeGap: window.gap
+    onHoveredChanged: {
+      if (hovered) previewHideTimer.stop()
+      else window.scheduleHidePreview()
+    }
+    onWindowActivated: function(winData) {
+      if (window.dock) window.dock.bringForward(winData)
+      window.closePreview()
+    }
+    onWindowClosed: function(winData) {
+      if (window.dock) window.dock.closeWindow(winData)
+      if (!window.previewItem || !window.previewItem.windows || window.previewItem.windows.length <= 1) {
+        window.closePreview()
+      }
+    }
+    onDismissed: window.closePreview()
   }
 }
