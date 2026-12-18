@@ -19,9 +19,38 @@ Item {
   property var _userShellConfig: ({})
   property var _defaultShellConfig: ({})
   readonly property var appLibrary: shell ? shell.appLibrary : null
-  readonly property var dockConfig: shell && shell.shellConfig && shell.shellConfig.dock
+  readonly property var baseDockConfig: shell && shell.shellConfig && shell.shellConfig.dock
     ? shell.shellConfig.dock
     : (_userShellConfig && _userShellConfig.dock ? _userShellConfig.dock : ({}))
+  // Optimistic overrides applied immediately when setDockOption() runs, so
+  // toggles reflect right away without waiting for shell.json to reload.
+  property var _pendingDockOptions: ({})
+  readonly property var dockConfig: {
+    var base = root.baseDockConfig || ({})
+    var pending = root._pendingDockOptions
+    var keys = Object.keys(pending)
+    if (keys.length === 0) return base
+    var merged = Object.assign({}, base)
+    for (var i = 0; i < keys.length; i++) merged[keys[i]] = pending[keys[i]]
+    return merged
+  }
+  onBaseDockConfigChanged: {
+    var base = root.baseDockConfig || ({})
+    var pending = root._pendingDockOptions
+    var keys = Object.keys(pending)
+    if (keys.length === 0) return
+    var remaining = ({})
+    var changed = false
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i]
+      if (JSON.stringify(base[k]) === JSON.stringify(pending[k])) {
+        changed = true
+      } else {
+        remaining[k] = pending[k]
+      }
+    }
+    if (changed) root._pendingDockOptions = remaining
+  }
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock
     ? shell.defaultsConfig.dock
     : (_defaultShellConfig && _defaultShellConfig.dock ? _defaultShellConfig.dock : ({}))
@@ -349,6 +378,10 @@ Item {
 
   // Persist custom Dash-to-Dock options under .dock in ~/.config/omarchy/shell.json.
   function setDockOption(key, value) {
+    var nextPending = Object.assign({}, root._pendingDockOptions || ({}))
+    nextPending[key] = value
+    root._pendingDockOptions = nextPending
+
     var next = Object.assign({}, root._userShellConfig || ({}))
     var nextDock = Object.assign({}, next.dock || ({}))
     nextDock[key] = value
@@ -406,15 +439,22 @@ Item {
   property int modeGeneration: 0
   property int modeProcWorkspace: -1
   property int modeProcGeneration: 0
+  property bool modeProcStale: false
 
   function isFloating(workspaceId) {
     return root.modes[workspaceId] === "floating"
   }
 
-  function readMode(workspaceId) {
-    if (!(workspaceId >= 1) || root.readModes[workspaceId]) return
+  function readMode(workspaceId, force) {
+    if (!(workspaceId >= 1)) return
+    if (!force && root.readModes[workspaceId]) return
     root.readModes[workspaceId] = true
-    root.pendingModes.push(workspaceId)
+    if (modeProc.running && root.modeProcWorkspace === workspaceId) {
+      root.modeProcStale = true
+    }
+    if (root.pendingModes.indexOf(workspaceId) < 0) {
+      root.pendingModes.push(workspaceId)
+    }
     root.readNextMode()
   }
 
@@ -422,6 +462,7 @@ Item {
     if (modeProc.running || root.pendingModes.length === 0) return
     root.modeProcWorkspace = root.pendingModes.shift()
     root.modeProcGeneration = root.modeGeneration
+    root.modeProcStale = false
     modeProc.command = ["omarchy-hyprland-workspace-layout-current", String(root.modeProcWorkspace)]
     modeProc.running = true
   }
@@ -430,6 +471,7 @@ Item {
     root.readModes = ({})
     root.pendingModes = []
     root.modeGeneration++
+    root.modeProcStale = false
     var monitors = Hyprland.monitors.values
     for (var i = 0; i < monitors.length; i++) {
       if (monitors[i].activeWorkspace) root.readMode(monitors[i].activeWorkspace.id)
@@ -451,8 +493,8 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: {
         var mode = text.trim()
-        // A read that started before a refresh may predate the change.
-        if (root.modeProcGeneration !== root.modeGeneration) return
+        // A read that started before a refresh or forced re-read may predate the change.
+        if (root.modeProcGeneration !== root.modeGeneration || root.modeProcStale) return
         // A failed read is tried again the next time it is asked for.
         if (!mode) {
           delete root.readModes[root.modeProcWorkspace]

@@ -42,6 +42,54 @@ function rectsOverlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 }
 
+// Translations for mateus.dock's extra options, matching Commons.I18n.language.
+var CUSTOM_STRINGS = {
+  en: {
+    extendToEdges: "Extend to edges",
+    alignment: "Alignment",
+    iconSize: "Icon size",
+    dodgeWindows: "Dodge windows",
+    alignCenter: "Center",
+    alignStart: "Start",
+    alignEnd: "End",
+    iconSmall: "Small",
+    iconMedium: "Medium",
+    iconLarge: "Large"
+  },
+  "pt-BR": {
+    extendToEdges: "Estender até as bordas",
+    alignment: "Alinhamento",
+    iconSize: "Tamanho dos ícones",
+    dodgeWindows: "Desviar de janelas",
+    alignCenter: "Centro",
+    alignStart: "Início",
+    alignEnd: "Fim",
+    iconSmall: "Pequeno",
+    iconMedium: "Médio",
+    iconLarge: "Grande"
+  },
+  pt: {
+    extendToEdges: "Estender até às bordas",
+    alignment: "Alinhamento",
+    iconSize: "Tamanho dos ícones",
+    dodgeWindows: "Desviar de janelas",
+    alignCenter: "Centro",
+    alignStart: "Início",
+    alignEnd: "Fim",
+    iconSmall: "Pequeno",
+    iconMedium: "Médio",
+    iconLarge: "Grande"
+  }
+}
+
+function tr(key, language) {
+  var code = String(language || "en").trim()
+  var table = CUSTOM_STRINGS[code]
+  if (!table && code.indexOf("pt") === 0) table = CUSTOM_STRINGS["pt-BR"]
+  if (table && table[key]) return table[key]
+  return (CUSTOM_STRINGS.en && CUSTOM_STRINGS.en[key]) || key
+}
+
 // The screen edge a point is closest to, for the dock dragged by its apps
 // button. The bar's edge is left out: the dock would sit on top of the bar.
 function nearestEdge(x, y, width, height, excluded) {
@@ -308,6 +356,11 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
+    normalizeAlign: normalizeAlign,
+    normalizeIconSize: normalizeIconSize,
+    iconPixels: iconPixels,
+    rectsOverlap: rectsOverlap,
+    tr: tr,
     isVertical: isVertical,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,

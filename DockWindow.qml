@@ -287,7 +287,12 @@ PanelWindow {
     window.menuSlot = slot
   }
 
+  function tr(key) {
+    return DockModel.tr(key, Commons.I18n.language)
+  }
+
   function openSettingsMenu(slot) {
+    if (window.dock) window.dock.readMode(window.workspaceId, true)
     window.menuItem = null
     window.openSubmenu = ""
     window.settingsMenu = true
@@ -996,8 +1001,14 @@ PanelWindow {
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "layout"
-        onHoveredChanged: if (hovered) window.openSubmenu = "layout"
-        onTriggered: window.openSubmenu = "layout"
+        onHoveredChanged: if (hovered) {
+          window.openSubmenu = "layout"
+          if (window.dock) window.dock.readMode(window.workspaceId, true)
+        }
+        onTriggered: {
+          window.openSubmenu = "layout"
+          if (window.dock) window.dock.readMode(window.workspaceId, true)
+        }
       }
 
       PopupMenuRow {
@@ -1025,7 +1036,7 @@ PanelWindow {
       PopupMenuRow {
         id: extendRow
         visible: window.settingsMenu
-        text: "Extend to edges"
+        text: window.tr("extendToEdges")
         checked: window.extend
         onHoveredChanged: if (hovered) window.openSubmenu = ""
         onTriggered: {
@@ -1037,7 +1048,7 @@ PanelWindow {
       PopupMenuRow {
         id: alignRow
         visible: window.settingsMenu
-        text: "Alignment"
+        text: window.tr("alignment")
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "align"
@@ -1048,7 +1059,7 @@ PanelWindow {
       PopupMenuRow {
         id: iconSizeRow
         visible: window.settingsMenu
-        text: "Icon size"
+        text: window.tr("iconSize")
         submenu: true
         submenuBefore: window.submenuBefore
         highlighted: window.openSubmenu === "iconSize"
@@ -1160,7 +1171,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["always", Commons.I18n.t("dock.visibilityAlways")], ["first-app", Commons.I18n.t("dock.visibilityFirstApp")], ["dodge", "Dodge windows"], ["hidden", Commons.I18n.t("dock.visibilityHidden")]]
+        model: [["always", Commons.I18n.t("dock.visibilityAlways")], ["first-app", Commons.I18n.t("dock.visibilityFirstApp")], ["dodge", window.tr("dodgeWindows")], ["hidden", Commons.I18n.t("dock.visibilityHidden")]]
 
         delegate: PopupMenuRow {
           required property var modelData
@@ -1196,7 +1207,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["center", "Center"], ["start", "Start"], ["end", "End"]]
+        model: [["center", window.tr("alignCenter")], ["start", window.tr("alignStart")], ["end", window.tr("alignEnd")]]
 
         delegate: PopupMenuRow {
           required property var modelData
@@ -1212,7 +1223,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["small", "Small"], ["medium", "Medium"], ["large", "Large"]]
+        model: [["small", window.tr("iconSmall")], ["medium", window.tr("iconMedium")], ["large", window.tr("iconLarge")]]
 
         delegate: PopupMenuRow {
           required property var modelData
