@@ -11,7 +11,7 @@ function normalizePosition(value) {
 // When the dock is out: always, until the workspace has a window, dodging
 // overlapping windows, only while the pointer is at its edge, or never. A
 // config from before this setting said autohide instead, which hid it always.
-var VISIBILITIES = ["always", "first-app", "dodge", "hidden", "off"]
+var VISIBILITIES = ["always", "first-app", "dodge", "dodge-active", "hidden", "off"]
 
 function normalizeVisibility(value, autohide) {
   var visibility = String(value || "").trim().toLowerCase()
@@ -42,6 +42,26 @@ function rectsOverlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 }
 
+function truncateLabel(text, maxLen) {
+  var s = String(text || "").replace(/\s+/g, " ").trim()
+  var limit = maxLen > 3 ? maxLen : 34
+  if (s.length <= limit) return s
+  return s.slice(0, limit - 1).trim() + "…"
+}
+
+function cycleIndex(current, count, step) {
+  if (count <= 0) return -1
+  var delta = step < 0 ? -1 : 1
+  if (current < 0 || current >= count) return delta > 0 ? 0 : count - 1
+  return (current + delta + count) % count
+}
+
+function nextBackground(current) {
+  var order = ["auto", "glassy", "none"]
+  var idx = order.indexOf(String(current || "auto"))
+  return order[(idx + 1) % order.length]
+}
+
 // Translations for mateus.dock's extra options, matching Commons.I18n.language.
 var CUSTOM_STRINGS = {
   en: {
@@ -49,36 +69,42 @@ var CUSTOM_STRINGS = {
     alignment: "Alignment",
     iconSize: "Icon size",
     dodgeWindows: "Dodge windows",
+    dodgeActive: "Dodge active window",
     alignCenter: "Center",
     alignStart: "Start",
     alignEnd: "End",
     iconSmall: "Small",
     iconMedium: "Medium",
-    iconLarge: "Large"
+    iconLarge: "Large",
+    untitledWindow: "Window"
   },
   "pt-BR": {
     extendToEdges: "Estender até as bordas",
     alignment: "Alinhamento",
     iconSize: "Tamanho dos ícones",
     dodgeWindows: "Desviar de janelas",
+    dodgeActive: "Desviar da janela ativa",
     alignCenter: "Centro",
     alignStart: "Início",
     alignEnd: "Fim",
     iconSmall: "Pequeno",
     iconMedium: "Médio",
-    iconLarge: "Grande"
+    iconLarge: "Grande",
+    untitledWindow: "Janela"
   },
   pt: {
     extendToEdges: "Estender até às bordas",
     alignment: "Alinhamento",
     iconSize: "Tamanho dos ícones",
     dodgeWindows: "Desviar de janelas",
+    dodgeActive: "Desviar da janela ativa",
     alignCenter: "Centro",
     alignStart: "Início",
     alignEnd: "Fim",
     iconSmall: "Pequeno",
     iconMedium: "Médio",
-    iconLarge: "Grande"
+    iconLarge: "Grande",
+    untitledWindow: "Janela"
   }
 }
 
@@ -360,6 +386,9 @@ if (typeof module !== "undefined") {
     normalizeIconSize: normalizeIconSize,
     iconPixels: iconPixels,
     rectsOverlap: rectsOverlap,
+    truncateLabel: truncateLabel,
+    cycleIndex: cycleIndex,
+    nextBackground: nextBackground,
     tr: tr,
     isVertical: isVertical,
     nearestEdge: nearestEdge,

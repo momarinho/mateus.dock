@@ -189,6 +189,30 @@ Item {
     return root.itemsByKey[key] || null
   }
 
+  function isFirstUnpinned(index) {
+    if (index <= 0 || index >= root.items.length) return false
+    return !root.items[index].pinned && !!root.items[index - 1].pinned
+  }
+
+  function cycleBackground() {
+    var next = DockModel.nextBackground(root.background)
+    root.setDockOption("background", next)
+    Util.execDetached("omarchy-dock background " + next)
+  }
+
+  function cycleWindow(item, step) {
+    if (!item || !item.windows || item.windows.length < 2) return
+    var current = -1
+    for (var i = 0; i < item.windows.length; i++) {
+      if (item.windows[i].toplevel && item.windows[i].toplevel.activated) {
+        current = i
+        break
+      }
+    }
+    var next = DockModel.cycleIndex(current, item.windows.length, step)
+    if (next >= 0) root.bringForward(item.windows[next])
+  }
+
   // The dock's slots follow this model rather than the items list itself, so
   // a slot survives a window opening or closing instead of being rebuilt
   // under the pointer, and a reorder moves slots rather than replacing them.
@@ -518,6 +542,15 @@ Item {
       // their own.
       else if (name === "fullscreen") {
         Hyprland.refreshWorkspaces()
+        Hyprland.refreshToplevels()
+      }
+      // Keep dodge modes responsive when windows move, resize, change focus,
+      // float/tile, or switch workspaces.
+      else if ((root.visibility === "dodge" || root.visibility === "dodge-active")
+        && (name === "movewindow" || name === "movewindowv2" || name === "resizewindow"
+          || name === "changefloatingmode" || name === "openwindow" || name === "closewindow"
+          || name === "activewindow" || name === "activewindowv2"
+          || name === "workspace" || name === "workspacev2")) {
         Hyprland.refreshToplevels()
       }
     }

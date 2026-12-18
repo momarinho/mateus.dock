@@ -47,7 +47,8 @@ PanelWindow {
   }
 
   function currentOverlapped() {
-    if (!dock || dock.visibility !== "dodge" || !monitor) return false
+    if (!dock || (dock.visibility !== "dodge" && dock.visibility !== "dodge-active") || !monitor) return false
+    var activeOnly = dock.visibility === "dodge-active"
     var monIpc = monitor.lastIpcObject
     var mx = monIpc && typeof monIpc.x === "number" ? monIpc.x : 0
     var my = monIpc && typeof monIpc.y === "number" ? monIpc.y : 0
@@ -76,6 +77,10 @@ PanelWindow {
       if (!tl.workspace || tl.workspace.id !== workspaceId) continue
       var ipc = tl.lastIpcObject
       if (!ipc || ipc.mapped === false || ipc.hidden || !ipc.at || !ipc.size) continue
+      if (activeOnly) {
+        var isActive = (tl.wayland && tl.wayland.activated) || ipc.focusHistoryID === 0
+        if (!isActive) continue
+      }
       var winRect = { x: ipc.at[0], y: ipc.at[1], w: ipc.size[0], h: ipc.size[1] }
       if (DockModel.rectsOverlap(dockRect, winRect)) return true
     }
@@ -110,7 +115,7 @@ PanelWindow {
   // something, and hides once the workspace has a window. It can also be set to
   // stay out always or to hide always. A maximized window hides it either way,
   // so it can still be called up.
-  readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied) || (dock.visibility === "dodge" && overlapped))
+  readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied) || ((dock.visibility === "dodge" || dock.visibility === "dodge-active") && overlapped))
   property bool revealed: false
   readonly property bool menuOpen: menuItem !== null || settingsMenu
   readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
@@ -526,6 +531,12 @@ PanelWindow {
         }
         window.closeMenu()
       }
+      onDoubleClicked: function(event) {
+        if (event.button === Qt.LeftButton && window.dock) {
+          window.dock.cycleBackground()
+          event.accepted = true
+        }
+      }
     }
   }
 
@@ -793,9 +804,19 @@ PanelWindow {
     readonly property var modelData: window.dock ? window.dock.itemFor(key) : null
     readonly property bool launching: !!window.dock && window.dock.isLaunching(key)
     readonly property bool lifted: window.dragIndex === index
+    readonly property int windowCount: modelData && modelData.windows ? modelData.windows.length : 0
+    readonly property bool anyActivated: {
+      if (!modelData || !modelData.windows) return false
+      for (var i = 0; i < modelData.windows.length; i++) {
+        if (modelData.windows[i].toplevel && modelData.windows[i].toplevel.activated) return true
+      }
+      return false
+    }
+    readonly property bool showSeparator: !!window.dock && window.dock.isFirstUnpinned(index) && !window.dragging && window.insertIndex < 0
     property point pressPoint
     property bool dragged: false
     property real pulse: 1
+    property double lastWheelAt: 0
 
     // Slots between where the dragged app was and where it would land step
     // aside to make room; the dragged one follows the pointer.
@@ -875,6 +896,29 @@ PanelWindow {
       else window.dock.activate(appSlot.modelData)
     }
 
+    mouse.onWheel: function(wheel) {
+      if (!appSlot.modelData || appSlot.windowCount < 2 || !window.dock) return
+      var delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x
+      if (delta === 0) return
+      var now = Date.now()
+      if (now - appSlot.lastWheelAt < 180) return
+      appSlot.lastWheelAt = now
+      window.dock.cycleWindow(appSlot.modelData, delta > 0 ? -1 : 1)
+      wheel.accepted = true
+    }
+
+    // Subtle divider before the first unpinned running app.
+    Rectangle {
+      visible: appSlot.showSeparator
+      z: 2
+      color: Util.alpha(Commons.Color.bar.text, 0.28)
+      radius: 1
+      width: window.vertical ? Math.round(window.iconSize * 0.65) : 1
+      height: window.vertical ? 1 : Math.round(window.iconSize * 0.65)
+      x: window.vertical ? Math.round((appSlot.width - width) / 2) : 0
+      y: window.vertical ? 0 : Math.round((appSlot.height - height) / 2)
+    }
+
     // Apps are drawn in full, running or not, and one that is starting pulses.
     AppIcon {
       x: window.leftInset + window.iconInset
@@ -891,6 +935,38 @@ PanelWindow {
       transformOrigin: window.popOrigin
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    }
+
+    // Multi-window running indicator (up to 4 dots, GNOME/KDE style).
+    Grid {
+      visible: appSlot.windowCount > 0 && !appSlot.lifted
+      z: 2
+      columns: window.vertical ? 1 : Math.min(4, appSlot.windowCount)
+      rows: window.vertical ? Math.min(4, appSlot.windowCount) : 1
+      spacing: Math.max(2, Math.round(Style.spacing.xxs * 0.75))
+      x: window.position === "left" ? Math.max(1, Math.round(window.gap * 0.5))
+        : window.position === "right" ? appSlot.width - width - Math.max(1, Math.round(window.gap * 0.5))
+        : Math.round((appSlot.width - width) / 2)
+      y: window.position === "top" ? Math.max(1, Math.round(window.gap * 0.5))
+        : window.position === "bottom" ? appSlot.height - height - Math.max(1, Math.round(window.gap * 0.5))
+        : Math.round((appSlot.height - height) / 2)
+      transform: Translate {
+        x: window.vertical ? 0 : appSlot.displayedShift
+        y: window.vertical ? appSlot.displayedShift : 0
+      }
+
+      Repeater {
+        model: Math.min(4, appSlot.windowCount)
+
+        delegate: Rectangle {
+          readonly property int dotBase: Math.max(3, Math.round(window.iconSize * 0.1))
+          readonly property bool isPill: appSlot.anyActivated && appSlot.windowCount === 1
+          width: window.vertical ? dotBase : (isPill ? dotBase * 2.5 : dotBase)
+          height: window.vertical ? (isPill ? dotBase * 2.5 : dotBase) : dotBase
+          radius: dotBase / 2
+          color: appSlot.anyActivated ? Commons.Color.accent : Util.alpha(Commons.Color.bar.text, 0.55)
+        }
+      }
     }
 
     // With animations off it holds still rather than spinning through
@@ -1067,6 +1143,30 @@ PanelWindow {
         onTriggered: window.openSubmenu = "iconSize"
       }
 
+      Repeater {
+        model: menu.hasEntry && menu.item && menu.item.windows.length > 1 ? menu.item.windows : []
+
+        delegate: PopupMenuRow {
+          required property var modelData
+          text: DockModel.truncateLabel(
+            (modelData.toplevel && modelData.toplevel.title) || window.tr("untitledWindow"),
+            34
+          )
+          checked: !!(modelData.toplevel && modelData.toplevel.activated)
+          onTriggered: {
+            if (window.dock) window.dock.bringForward(modelData)
+            window.closeMenu()
+          }
+        }
+      }
+
+      Rectangle {
+        visible: menu.hasEntry && menu.item && menu.item.windows.length > 1
+        width: parent.width
+        height: 1
+        color: Util.alpha(Commons.Color.popups.text, 0.14)
+      }
+
       PopupMenuRow {
         visible: menu.hasEntry && menu.running
         text: Commons.I18n.t("dock.newWindow")
@@ -1171,7 +1271,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["always", Commons.I18n.t("dock.visibilityAlways")], ["first-app", Commons.I18n.t("dock.visibilityFirstApp")], ["dodge", window.tr("dodgeWindows")], ["hidden", Commons.I18n.t("dock.visibilityHidden")]]
+        model: [["always", Commons.I18n.t("dock.visibilityAlways")], ["first-app", Commons.I18n.t("dock.visibilityFirstApp")], ["dodge", window.tr("dodgeWindows")], ["dodge-active", window.tr("dodgeActive")], ["hidden", Commons.I18n.t("dock.visibilityHidden")]]
 
         delegate: PopupMenuRow {
           required property var modelData
@@ -1180,8 +1280,8 @@ PanelWindow {
           text: modelData[1]
           checked: !!window.dock && window.dock.visibility === modelData[0]
           onTriggered: {
-            if (modelData[0] === "dodge") {
-              if (window.dock) window.dock.setDockOption("visibility", "dodge")
+            if (modelData[0] === "dodge" || modelData[0] === "dodge-active") {
+              if (window.dock) window.dock.setDockOption("visibility", modelData[0])
             } else {
               Util.execDetached("omarchy-dock visibility " + modelData[0])
             }
