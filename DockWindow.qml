@@ -1118,8 +1118,19 @@ PanelWindow {
     readonly property bool hasEntry: !!item && !!window.dock && !!window.dock.entryFor(item)
     readonly property bool running: !!item && item.windows.length > 0
 
+    function widestRow() {
+      var width = 0
+      for (var i = 0; i < menuColumn.children.length; i++) {
+        var row = menuColumn.children[i]
+        if (row.visible && typeof row.contentWidth === "number" && row.contentWidth > width) {
+          width = row.contentWidth
+        }
+      }
+      return width
+    }
+
     visible: window.contentShown && (!!item || window.settingsMenu)
-    width: Math.max(Style.space(140), menuColumn.implicitWidth) + padding * 2
+    width: Math.max(Style.space(140), Math.ceil(widestRow())) + padding * 2
     height: menuColumn.implicitHeight + padding * 2
     x: window.popupX(window.menuSlot, menu)
     y: window.popupY(window.menuSlot, menu)
